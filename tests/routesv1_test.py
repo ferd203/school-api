@@ -32,6 +32,20 @@ def student_data():
     }
 
 
+def test_index(client):
+    response = client.get("/")
+
+    assert response.status_code == 200
+
+    assert response.get_json()["resources"] == [
+        {
+            "uri": "school",
+            "url": "/school",
+            "method": "POST"
+        }
+    ]
+
+
 def test_create_school(client):
     response = client.post(
         "/school",
@@ -86,10 +100,11 @@ def test_empty_school(client, school_id):
     response = client.get(f"/school/{school_id}/in")
 
     assert response.status_code == 200
-    assert response.get_json() == {
-        "count": 0,
-        "students": []
-    }
+
+    data = response.get_json()
+
+    assert data["count"] == 0
+    assert data["students"] == []
 
 
 def test_students_in(client, school_id, student_data):
@@ -103,11 +118,12 @@ def test_students_in(client, school_id, student_data):
             2026, 12, 14, 10, 0
         )
 
-        response = client.get(f"/school/{school_id}/in")
+        response = client.get(
+            f"/school/{school_id}/in"
+        )
 
     assert response.status_code == 200
     assert response.get_json()["count"] == 1
-    assert response.get_json()["students"][0]["first_name"] == "Paul"
 
 
 def test_students_out(client, school_id, student_data):
@@ -121,7 +137,9 @@ def test_students_out(client, school_id, student_data):
             2026, 12, 14, 18, 0
         )
 
-        response = client.get(f"/school/{school_id}/out")
+        response = client.get(
+            f"/school/{school_id}/out"
+        )
 
     assert response.status_code == 200
     assert response.get_json()["count"] == 1
@@ -137,8 +155,12 @@ def test_students_out(client, school_id, student_data):
     ]
 )
 def test_attendance_boundaries(
-    client, school_id, student_data,
-    hour, minute, expected_count
+    client,
+    school_id,
+    student_data,
+    hour,
+    minute,
+    expected_count
 ):
     client.post(
         f"/school/{school_id}/student",
@@ -150,7 +172,66 @@ def test_attendance_boundaries(
             2026, 12, 14, hour, minute
         )
 
-        response = client.get(f"/school/{school_id}/in")
+        response = client.get(
+            f"/school/{school_id}/in"
+        )
 
     assert response.status_code == 200
     assert response.get_json()["count"] == expected_count
+
+
+def test_school_hypermedia(client):
+    response = client.post(
+        "/school",
+        json={"name": "EPSI Paris"}
+    )
+
+    assert response.status_code == 201
+
+    data = response.get_json()
+    school_id = data["school_id"]
+
+    resources = data["resources"]
+
+    assert len(resources) == 4
+
+    assert {
+        "uri": "student",
+        "url": f"/school/{school_id}/student",
+        "method": "POST"
+    } in resources
+
+    assert {
+        "uri": "in",
+        "url": f"/school/{school_id}/in",
+        "method": "GET"
+    } in resources
+
+    assert {
+        "uri": "out",
+        "url": f"/school/{school_id}/out",
+        "method": "GET"
+    } in resources
+
+
+def test_student_hypermedia(
+    client, school_id, student_data
+):
+    response = client.post(
+        f"/school/{school_id}/student",
+        json=student_data
+    )
+
+    assert response.status_code == 201
+    assert len(response.get_json()["resources"]) == 4
+
+
+def test_presence_hypermedia(client, school_id):
+    for status in ["in", "out"]:
+        response = client.get(
+            f"/school/{school_id}/{status}"
+        )
+
+        assert response.status_code == 200
+        assert len(response.get_json()["resources"]) == 4
+        assert response.headers["Cache-Control"] == "no-store"

@@ -1,4 +1,4 @@
-from flask import Flask, jsonify
+from flask import Flask
 from werkzeug.exceptions import HTTPException
 
 from .db import close_db, init_db
@@ -10,7 +10,7 @@ def create_app(testconfig=None):
 
     app.config["DATABASE"] = "./db/schoolapi.db"
 
-    if testconfig:
+    if testconfig is not None:
         app.config.from_mapping(testconfig)
 
     app.teardown_appcontext(close_db)
@@ -23,15 +23,13 @@ def create_app(testconfig=None):
     @app.errorhandler(HTTPException)
     def handle_http_error(error):
         response = error.get_response()
+
         response.data = app.json.dumps({
             "error": error.description
         })
+
         response.content_type = "application/json"
 
         return response
-
-    @app.get("/")
-    def index():
-        return jsonify({"message": "School REST API"})
 
     return app
